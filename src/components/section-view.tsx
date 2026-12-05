@@ -188,9 +188,11 @@ export async function SectionView({
     // 012). The donations section KPI used to surface the SIGNED value so
     // members could see "over-spent" — derive that signed value here so
     // the tile keeps its existing semantics:
-    //   signed availableNow = total_earned − total_donated − total_bad_debt.
+    //   signed availableNow = total_earned − (total_donated − reserve-funded) − total_bad_debt.
     availableEligibility =
-      summary.totalEarned - summary.totalDonated - summary.totalBadDebt
+      summary.totalEarned
+      - (summary.totalDonated - summary.totalReserveFunded)
+      - summary.totalBadDebt
     eligibilityEarnedSoFar = summary.totalEarned
   }
 

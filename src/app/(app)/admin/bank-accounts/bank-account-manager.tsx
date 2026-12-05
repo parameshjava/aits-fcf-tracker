@@ -58,6 +58,8 @@ export function BankAccountManager({
 
       {(showForm || editing) && (
         <BankAccountForm
+          // Remount per row so the uncontrolled fields and picker reset when switching edits.
+          key={editing?.id ?? 'new'}
           account={editing}
           members={lockedMember ? undefined : members}
           lockedMember={lockedMember}
