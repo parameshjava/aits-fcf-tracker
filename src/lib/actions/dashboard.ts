@@ -104,6 +104,8 @@ export type DashboardEligibilitySummary = {
   totalDonated: number
   totalBadDebt: number
   availableNow: number
+  /** Part of totalDonated paid from the exit reserve — doesn't consume eligibility (056). */
+  totalReserveFunded: number
 }
 
 /** Per-EOM eligibility ledger row from `donation_eligibility_ledger`. */
@@ -118,6 +120,8 @@ export type DashboardEligibilityRow = {
   donations_in_period: number
   bad_debts_in_period: number
   carry_balance: number
+  /** Part of donations_in_period paid from the exit reserve — doesn't consume eligibility (056). */
+  reserve_funded_in_period: number
 }
 
 function asNum(x: unknown): number {
@@ -439,12 +443,14 @@ export async function getDashboardEligibilitySummary(): Promise<DashboardEligibi
     total_donated: number | string
     total_bad_debt: number | string
     available_now: number | string
+    total_reserve_funded: number | string
   }>
   return {
     totalEarned:  asNum(row.total_earned),
     totalDonated: asNum(row.total_donated),
     totalBadDebt: asNum(row.total_bad_debt),
     availableNow: asNum(row.available_now),
+    totalReserveFunded: asNum(row.total_reserve_funded),
   }
 }
 
@@ -477,6 +483,7 @@ export async function getDashboardEligibilityLedger(): Promise<DashboardEligibil
       donations_in_period:  asNum(row.donations_in_period),
       bad_debts_in_period:  asNum(row.bad_debts_in_period),
       carry_balance:        asNum(row.carry_balance),
+      reserve_funded_in_period: asNum(row.reserve_funded_in_period),
     }
   })
 }

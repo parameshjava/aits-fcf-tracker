@@ -1,9 +1,11 @@
 'use client'
 
-import { useActionState, useEffect, useRef } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import { saveBankAccount, type MemberOption } from '@/lib/actions/bank-accounts'
-import { memberPickerLabel } from '@/lib/member-alias'
+import { MEMBER_FILTER_BY, memberSelectOptions } from '@/lib/member-alias'
+import { PrDropdown } from '@/components/ui/pr/dropdown'
 import { IfscField } from '@/components/ifsc-field'
+import { BANK_ACCOUNT_TYPES, isBankAccountType } from '@/lib/constants'
 
 /**
  * Minimum shape needed to pre-fill the form for edit. Both the admin
@@ -22,8 +24,6 @@ export type BankAccountFormRecord = {
   upi_id: string | null
   is_primary: boolean | null
 }
-
-const ACCOUNT_TYPES = ['savings', 'current', 'salary', 'fixed_deposit', 'recurring', 'other']
 
 /**
  * Shared add/edit form for a public.bank_accounts row.
@@ -57,6 +57,12 @@ export function BankAccountForm({
   const fullNameRef = useRef<HTMLInputElement>(null)
   const bankNameRef = useRef<HTMLInputElement>(null)
   const branchRef = useRef<HTMLInputElement>(null)
+  const [memberId, setMemberId] = useState(account?.member_id ?? '')
+  // New accounts are for active members only; keep the current holder when
+  // editing so an exited member's existing account still saves.
+  const pickableMembers = (members ?? []).filter(
+    (m) => m.status === 'active' || m.id === account?.member_id,
+  )
 
   const [state, action, pending] = useActionState(
     async (_prev: unknown, formData: FormData) => {
@@ -90,7 +96,7 @@ export function BankAccountForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* Member — dropdown for admin, locked card for self-edit */}
         <div>
-          <label className="block text-sm font-medium text-gray-700">Member</label>
+          <label htmlFor="member_id" className="block text-sm font-medium text-gray-700">Member</label>
           {lockedMember ? (
             <>
               <input type="hidden" name="member_id" value={lockedMember.id} />
@@ -99,24 +105,23 @@ export function BankAccountForm({
               </div>
             </>
           ) : (
-            <select
-              name="member_id"
-              required
-              defaultValue={account?.member_id ?? ''}
-              onChange={(e) => {
-                const memberId = e.target.value
-                const m = members?.find((x) => x.id === memberId)
-                if (m && fullNameRef.current) fullNameRef.current.value = m.name
-              }}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="">Select member</option>
-              {(members ?? []).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {memberPickerLabel(m)}
-                </option>
-              ))}
-            </select>
+            <div className="mt-1">
+              <PrDropdown
+                id="member_id"
+                name="member_id"
+                required
+                options={memberSelectOptions(pickableMembers)}
+                filterBy={MEMBER_FILTER_BY}
+                value={memberId || null}
+                onChange={(v) => {
+                  setMemberId(v ?? '')
+                  // Bank records carry the legal name, so prefill the full name, not the alias.
+                  const m = pickableMembers.find((x) => x.id === v)
+                  if (m && fullNameRef.current) fullNameRef.current.value = m.name
+                }}
+                placeholder="Select member"
+              />
+            </div>
           )}
         </div>
 
@@ -190,12 +195,23 @@ export function BankAccountForm({
           <select
             name="account_type"
             required
-            defaultValue={account?.account_type ?? 'savings'}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            // A legacy type (salary, fixed_deposit, …) starts blank so the user must
+            // re-pick; otherwise the browser would silently show/save "savings".
+            defaultValue={
+              !account
+                ? 'savings'
+                : isBankAccountType(account.account_type)
+                  ? account.account_type
+                  : ''
+            }
+            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm capitalize focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
-            {ACCOUNT_TYPES.map((t) => (
+            <option value="" disabled>
+              Choose savings or current
+            </option>
+            {BANK_ACCOUNT_TYPES.map((t) => (
               <option key={t} value={t}>
-                {t.replace(/_/g, ' ')}
+                {t}
               </option>
             ))}
           </select>

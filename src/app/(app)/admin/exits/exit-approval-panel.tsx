@@ -230,7 +230,8 @@ function ExitBreakdown({ p }: { p: ExitProposal }) {
           How the loss share is derived
         </p>
         <dl className="space-y-1 text-xs text-gray-500">
-          <Line label="Donations" value={formatRupees(p.total_donations)} small />
+          {/* Net of the exit reserve (056): reserve-funded donations aren't a shared loss. */}
+          <Line label="Donations (from the fund)" value={formatRupees(p.total_donations)} small />
           <Line label="Bad debts (loan write-offs)" value={formatRupees(p.total_bad_debt)} small />
           <Line label="Loss pool" value={formatRupees(lossPool)} small />
           <Line

@@ -43,3 +43,6 @@ google-client-creds.json
 
 # brainstorm session mockups (kept locally, not committed)
 .superpowers/
+
+# Local analysis / scratch notes (never committed)
+analysis/

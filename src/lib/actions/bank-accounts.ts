@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUser } from './auth'
+import { isBankAccountType } from '@/lib/constants'
 import {
   actionError,
   actionOk,
@@ -15,11 +16,13 @@ export type MemberOption = {
   name: string
   email: string | null
   alias: string | null
+  status: string
 }
 
 /**
  * Members shown in the bank-account form's "Member" dropdown.
- *  - Admin     → every member in the table
+ *  - Admin     → every member, with status; the form offers only active ones
+ *                (plus the current holder when editing).
  *  - Non-admin → only the member whose email matches the logged-in user's
  *                Google email (locked in the UI to that single row).
  */
@@ -31,7 +34,7 @@ export async function getMembersForBankAccountForm(): Promise<MemberOption[]> {
   if (user.profile?.role === 'admin') {
     const { data, error } = await supabase
       .from('members')
-      .select('id, name, email, alias')
+      .select('id, name, email, alias, status')
       .order('name', { ascending: true })
     if (error) throw new Error(error.message)
     return data ?? []
@@ -40,7 +43,7 @@ export async function getMembersForBankAccountForm(): Promise<MemberOption[]> {
   if (!user.email) return []
   const { data, error } = await supabase
     .from('members')
-    .select('id, name, email, alias')
+    .select('id, name, email, alias, status')
     .ilike('email', user.email)
   if (error) throw new Error(error.message)
   return data ?? []
@@ -97,6 +100,10 @@ export async function saveBankAccount(formData: FormData): Promise<ActionResult>
     const memberId = formData.get('member_id') as string
 
     if (!memberId) return actionError('Member is required', 'member_id')
+    const accountType = (formData.get('account_type') as string | null) ?? ''
+    if (!isBankAccountType(accountType)) {
+      return actionError('Account type must be savings or current', 'account_type')
+    }
 
     // Non-admin authorization: the chosen member must actually be the user.
     if (!isAdmin) {
@@ -108,6 +115,18 @@ export async function saveBankAccount(formData: FormData): Promise<ActionResult>
       if (!ownMember || ownMember.id !== memberId) {
         return actionError('Unauthorized')
       }
+      // Editing: the existing row must also be theirs, not just the submitted member_id.
+      if (accountId) {
+        const { data: existing, error: lookupErr } = await supabase
+          .from('bank_accounts')
+          .select('member_id')
+          .eq('id', accountId)
+          .maybeSingle()
+        if (lookupErr) return actionError(lookupErr.message)
+        if (!existing || existing.member_id !== ownMember.id) {
+          return actionError('You can only edit your own bank accounts')
+        }
+      }
     }
 
     const payload = {
@@ -116,18 +135,21 @@ export async function saveBankAccount(formData: FormData): Promise<ActionResult>
       account_number: formData.get('account_number') as string,
       bank_name: formData.get('bank_name') as string,
       ifsc_code: (formData.get('ifsc_code') as string).toUpperCase(),
-      account_type: formData.get('account_type') as string,
+      account_type: accountType,
       branch: (formData.get('branch') as string) || null,
       upi_id: (formData.get('upi_id') as string) || null,
       is_primary: formData.get('is_primary') === 'on',
     }
 
     if (accountId) {
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('bank_accounts')
         .update(payload)
         .eq('id', accountId)
+        .select('id')
       if (error) return actionError(error.message)
+      // RLS filters rows it won't let you touch, so 0 rows means "not allowed", not success.
+      if (!updated || updated.length === 0) return actionError('Bank account not found')
     } else {
       const { error } = await supabase
         .from('bank_accounts')
@@ -173,12 +195,14 @@ export async function deleteBankAccount(accountId: string): Promise<ActionResult
       }
     }
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('bank_accounts')
       .delete()
       .eq('id', accountId)
+      .select('id')
 
     if (error) return actionError(error.message)
+    if (!deleted || deleted.length === 0) return actionError('Bank account not found')
     revalidatePath('/admin/bank-accounts')
     revalidatePath('/dashboard/members')
     updateTag('dashboard')

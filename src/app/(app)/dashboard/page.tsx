@@ -52,6 +52,12 @@ const MONTH_LABELS = [
   'Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec',
 ]
 
+// Reserve-funded donations were paid with exited members' money, so they don't
+// consume the fund's eligibility (migration 056).
+function eligibleDonations(row: DashboardEligibilityRow): number {
+  return Number(row.donations_in_period) - Number(row.reserve_funded_in_period)
+}
+
 type TabKey = 'inflow' | 'matrix' | 'members' | 'eligibility' | 'thismonth'
 
 export default async function DashboardPage({
@@ -153,7 +159,7 @@ export default async function DashboardPage({
     if (d.getUTCFullYear() !== year) continue
     rowsByMonth.set(d.getUTCMonth(), {
       earned: Number(row.amount_earned),
-      donated: Number(row.donations_in_period),
+      donated: eligibleDonations(row),
       badDebts: Number(row.bad_debts_in_period),
     })
   }
@@ -439,7 +445,7 @@ function buildEligibilityMonthlyData(
     const d = new Date(row.period_end)
     if (d.getUTCFullYear() < year) {
       runningCarry += Number(row.amount_earned)
-                    - Number(row.donations_in_period)
+                    - eligibleDonations(row)
                     - Number(row.bad_debts_in_period)
     }
   }
@@ -583,7 +589,7 @@ type EligibilityYearRow = {
   contributions: number
   /** Sum of `amount_earned` in the year. 0 when threshold never met. */
   amountEarned: number
-  /** Sum of `donations_in_period` in the year. */
+  /** Donations that consumed eligibility in the year (reserve-funded share excluded). */
   donations: number
   /** Sum of `bad_debts_in_period` in the year. */
   badDebts: number
@@ -642,7 +648,7 @@ function aggregateEligibilityByYear(
       year,
       contributions: rows.reduce((s, r) => s + r.contributions_basis, 0),
       amountEarned: rows.reduce((s, r) => s + r.amount_earned, 0),
-      donations: rows.reduce((s, r) => s + r.donations_in_period, 0),
+      donations: rows.reduce((s, r) => s + eligibleDonations(r), 0),
       badDebts: rows.reduce((s, r) => s + r.bad_debts_in_period, 0),
       carryIn: prevCarry,
       carryOut,
@@ -758,12 +764,14 @@ function DonationEligibilityHeader({
         />
         {(() => {
           const totalEligibility =
-            summary.totalEarned - summary.totalDonated - summary.totalBadDebt
+            summary.totalEarned
+            - (summary.totalDonated - summary.totalReserveFunded)
+            - summary.totalBadDebt
           return (
             <Stat
               label="Total eligibility"
               value={formatRupees(totalEligibility)}
-              hint="earned − donated − bad debts"
+              hint="earned − fund-paid donations − bad debts"
               tone={totalEligibility < 0 ? 'rose' : 'amber'}
             />
           )
